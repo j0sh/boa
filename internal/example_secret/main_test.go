@@ -11,7 +11,7 @@ import (
 
 func TestSecretSources(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "endpoint")
-	if err := os.WriteFile(path, []byte("https://user:secret@example.com/api"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte("https://user:secret@example.com/api\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	headersPath := filepath.Join(t.TempDir(), "headers")

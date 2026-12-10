@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"reflect"
+	"strings"
 )
 
 // secretFileEntry links a real file-path parameter to the secret parameter it
@@ -16,6 +17,7 @@ type secretFileEntry struct {
 	filePath   fieldPath
 	secretName string
 	fileName   string
+	trim       bool
 
 	appliedPath  string
 	appliedValue string
@@ -44,7 +46,11 @@ func secretValueText(secret parameter) string {
 // registerSecretFile validates and records a secretfor relationship. Target
 // names deliberately resolve only among direct siblings in the declaring
 // struct; promoted or qualified names would make relationships ambiguous.
-func (ctx *processingContext) registerSecretFile(file parameter, targetName string) error {
+func (ctx *processingContext) registerSecretFile(file parameter, tag string) error {
+	targetName, option, trim := strings.Cut(tag, ",")
+	if trim && (targetName == "" || option != "trim") {
+		return fmt.Errorf("invalid secretfor value %q (expected a field name with optional ,trim suffix)", tag)
+	}
 	fileMeta, ok := file.(*paramMeta)
 	if !ok {
 		return fmt.Errorf("secretfor %q is only supported on struct fields", targetName)
@@ -88,6 +94,7 @@ func (ctx *processingContext) registerSecretFile(file parameter, targetName stri
 		filePath:   fileMeta.pathKey,
 		secretName: targetField.Name,
 		fileName:   fileName,
+		trim:       trim,
 	})
 	return nil
 }
@@ -124,6 +131,9 @@ func resolveSecretFiles(ctx *processingContext) error {
 		contents, err := readSecretFile(path)
 		if err != nil {
 			return fmt.Errorf("secret file %q: %w", fileName, err)
+		}
+		if entry.trim && strings.HasSuffix(contents, "\n") {
+			contents = strings.TrimSuffix(contents[:len(contents)-1], "\r")
 		}
 		parsed, err := parseParamText(secret, contents)
 		if err != nil {
