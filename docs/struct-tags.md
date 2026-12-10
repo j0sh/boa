@@ -36,7 +36,7 @@ When more than one source sets a field, the highest source wins:
 | `basedir` | Supply the base for relative file paths | `basedir:"required,autocreate"` |
 | `basepath` | Choose how relative paths are resolved | `basepath:"source"` |
 | `secret` | Hide and exclude a secret value from config | `secret:"true"` |
-| `secretfor` | Read a file into a sibling secret field | `secretfor:"Token"` |
+| `secretfor` | Read a file into a sibling secret field | `secretfor:"Token"` or `secretfor:"Token,trim"` |
 | `collection` | Slice occurrence mode: `slice` or `array` | `collection:"array"` |
 | `configfile` | Load path(s) into the enclosing struct | `configfile:"true"` |
 | `boa` | Processing directives | `boa:"configonly"` |
@@ -339,15 +339,15 @@ type Params struct {
 
 When a secret file path is supplied, BOA checks that it names a regular file and parses its contents before `PreValidate`:
 
-- **String secrets** preserve the file's exact contents, including whitespace, trailing newlines, invalid UTF-8 bytes, and empty files.
-- **Typed secrets** use the same parser as environment variables and defaults. BOA does not trim whitespace, so a URL file ending in a newline fails URL parsing.
+- **String secrets** receive the file's exact bytes by default, including whitespace, trailing newlines, invalid UTF-8, and empty files.
+- **Typed secrets** use the same parser as environment variables and defaults. For example, the URL parser rejects a trailing newline.
 - **Required checks** are satisfied by supplying a secret file whose contents parse successfully. To reject an empty secret field, add a validator.
 - **Parser errors** will identify the secret and source without exposing the input or underlying error.
 - **Conflicting sources** cause an error. Supply either the secret value or its file path; setting `TOKEN` and passing `--token-file` together is invalid. A default secret value also conflicts with a supplied file path.
 
 A `PreValidate` hook can set or change a secret file path; BOA loads that file before validation. Disabled or ignored secret fields are skipped.
 
-For a typed secret URL, use a sibling string path field:
+For a typed secret URL, declare the file path as a sibling string field.
 
 ```go
 type Params struct {

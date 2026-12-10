@@ -246,9 +246,9 @@ func TestSecretScalar_ParseErrorsAreSafe(t *testing.T) {
 			case "URL":
 				type URLs struct {
 					Value *url.URL `secret:"true"`
-					File  string   `secretfor:"Value"`
+					File  string   `secretfor:"Value,trim"`
 				}
-				params := &URLs{File: writeSecretTestFile(t, "bad-url", []byte("https://user:reject-private-sentinel@example.com/%zz"))}
+				params := &URLs{File: writeSecretTestFile(t, "bad-url", []byte("https://user:reject-private-sentinel@example.com/%zz\r\n"))}
 				err = (Cmd[URLs]{Params: params, RawArgs: []string{}}).Validate()
 				if params.Value != nil {
 					t.Fatal("failed URL parse modified target")

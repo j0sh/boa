@@ -5,6 +5,7 @@ import (
 	jsonv2 "encoding/json/v2"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -92,13 +93,53 @@ func TestSecretFor_SourcesAndExactContents(t *testing.T) {
 	}
 }
 
+func TestSecretFor_Trim(t *testing.T) {
+	type Params struct {
+		Password     *string `secret:"true" required:"true"`
+		PasswordFile string  `secretfor:"Password,trim"`
+		Exact        *string `secret:"true"`
+		ExactFile    string  `secretfor:"Exact"`
+	}
+	for _, tc := range []struct {
+		name, contents, want string
+	}{
+		{"LF", "password\n", "password"},
+		{"CRLF", "password\r\n", "password"},
+		{"mixed endings", "password\r\n\n", "password\r\n"},
+		{"repeated CRLF", "password\r\n\r\n", "password\r\n"},
+		{"bare CR", "password\r", "password\r"},
+		{"other bytes", " secret\n\xff \n", " secret\n\xff "},
+		{"no ending", "password", "password"},
+		{"empty file", "", ""},
+		{"only ending", "\r\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := writeSecretTestFile(t, "password", []byte(tc.contents))
+			p := &Params{PasswordFile: path, ExactFile: path}
+			if err := (Cmd[Params]{Params: p, RawArgs: []string{}}).Validate(); err != nil {
+				t.Fatal(err)
+			}
+			if p.Password == nil || p.Exact == nil {
+				t.Fatal("expected both secret files to be loaded")
+			}
+			if got := *p.Password; got != tc.want {
+				t.Errorf("trimmed file contents = %q, want %q", got, tc.want)
+			}
+			if got := *p.Exact; got != tc.contents {
+				t.Errorf("exact file contents = %q, want %q", got, tc.contents)
+			}
+		})
+	}
+}
+
 func TestSecret_DirectEnvironmentAndHiddenFlag(t *testing.T) {
 	type Params struct {
 		Token     string `secret:"true" env:"BOA_SECRET_DIRECT_TOKEN" descr:"API token"`
-		TokenFile string `secretfor:"Token" persistent:"true"`
+		TokenFile string `secretfor:"Token,trim" persistent:"true"`
 	}
 
-	t.Setenv("BOA_SECRET_DIRECT_TOKEN", "direct")
+	const direct = "direct\r\n"
+	t.Setenv("BOA_SECRET_DIRECT_TOKEN", direct)
 	var got string
 	cmd := Cmd[Params]{
 		Use:     "test",
@@ -107,8 +148,8 @@ func TestSecret_DirectEnvironmentAndHiddenFlag(t *testing.T) {
 	if err := cmd.RunArgsE(nil); err != nil {
 		t.Fatalf("direct secret environment value failed: %v", err)
 	}
-	if got != "direct" {
-		t.Fatalf("Token=%q, want direct", got)
+	if got != direct {
+		t.Fatalf("Token=%q, want %q", got, direct)
 	}
 	if err := cmd.RunArgsE([]string{"--token", "exposed"}); err == nil || !strings.Contains(err.Error(), "unknown flag") {
 		t.Fatalf("expected hidden secret flag to be rejected, got %v", err)
@@ -503,6 +544,15 @@ func TestSecretTags_InvalidRelationships(t *testing.T) {
 		}
 		assertSetupError(t, Cmd[P]{Use: "test"}, "same struct")
 	})
+	for _, tag := range []string{"Token,unknown", "Token,trim,trim", ",trim", "Token,", "Token, trim"} {
+		t.Run("invalid secretfor "+tag, func(t *testing.T) {
+			typ := reflect.StructOf([]reflect.StructField{
+				{Name: "Token", Type: reflect.TypeFor[string](), Tag: `secret:"true"`},
+				{Name: "TokenFile", Type: reflect.TypeFor[string](), Tag: reflect.StructTag(`secretfor:"` + tag + `"`)},
+			})
+			assertSetupError(t, command{Params: reflect.New(typ).Interface()}, "invalid secretfor value")
+		})
+	}
 	t.Run("target is not secret", func(t *testing.T) {
 		type P struct {
 			Token     string

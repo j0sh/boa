@@ -1,7 +1,6 @@
 // Load a typed secret URL from API_URL or --endpoint-file /run/secrets/api_url.
 // API_HEADERS or --headers-file supplies comma-separated curl-style headers:
 // "Authorization: Bearer token, X-Api-Key: key".
-// Use printf '%s' "$API_URL" > api_url to write a file without a trailing newline.
 package main
 
 import (
@@ -15,7 +14,7 @@ import (
 type Params struct {
 	ConfigFile   string   `configfile:"true" optional:"true"`
 	Endpoint     *url.URL `secret:"true" env:"API_URL" descr:"Private API endpoint"`
-	EndpointFile string   `secretfor:"Endpoint" env:"API_URL_FILE" descr:"File containing the private API endpoint"`
+	EndpointFile string   `secretfor:"Endpoint,trim" env:"API_URL_FILE" descr:"File containing the private API endpoint"`
 	Headers      Headers  `secret:"true" env:"API_HEADERS" optional:"true" descr:"Comma-separated private request headers (K: V)"`
 	HeadersFile  string   `secretfor:"Headers" env:"API_HEADERS_FILE" descr:"File containing private request headers"`
 }
